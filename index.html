@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LOL 隨機單中大混戰 · 大法師技能互刷計算器 v2</title>
+  <link rel="stylesheet" href="css/styles.css?v=2.1" />
+</head>
+<body>
+  <!-- Top Bar -->
+  <header class="topbar">
+    <div class="topbar-brand">
+      <div class="brand-emblem" aria-hidden="true">✦</div>
+      <div>
+        <h1>大法師技能互刷計算器 <span class="ver-tag">PRO</span></h1>
+        <p class="subtitle">LOL 隨機單中：大混戰（ARAM Mayhem）點法、湊裝與實戰循環輔助</p>
+      </div>
+    </div>
+
+    <div class="topbar-controls">
+      <div class="refund-control" title="大法師卡片施放技能時返還另一招的基礎冷卻比例">
+        <span class="control-label">大法師返還</span>
+        <div class="segmented" id="refundPresets">
+          <button type="button" class="seg-btn active" data-ratio="0.30">30%</button>
+          <button type="button" class="seg-btn" data-ratio="0.40">40%</button>
+        </div>
+        <div class="custom-pct-wrap">
+          <input
+            type="number"
+            id="refundCustomInput"
+            min="5"
+            max="100"
+            step="1"
+            value="30"
+            aria-label="自訂大法師返還百分比"
+          />
+          <span>%</span>
+        </div>
+      </div>
+
+      <div class="patch-control">
+        <button type="button" class="btn-outline" id="miniModeBtn" title="切換精簡掛機視窗模式，方便對戰中置於角落查看">
+          📌 精簡掛機
+        </button>
+        <span class="patch-badge" id="patchBadge">Patch --</span>
+        <button type="button" class="btn-outline" id="syncDdragonBtn" title="直接從 Riot 官方 Data Dragon 同步最新英雄與技能冷卻資料">
+          <span class="sync-icon">↻</span> 線上同步
+        </button>
+        <button type="button" class="btn-outline btn-update" id="checkUpdateBtn" title="一鍵檢查 GitHub 程式更新與 Riot 最新遊戲版本">
+          🔍 檢查更新
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="layout">
+    <!-- Left Sidebar: Champion Picker & Tier Filter -->
+    <aside class="sidebar" aria-label="英雄快速選擇">
+      <div class="search-box">
+        <span class="search-icon" aria-hidden="true">⌕</span>
+        <input
+          type="text"
+          id="searchInput"
+          placeholder="搜尋中/英文或俗稱 (極靈 / EZ / 蛇女)..."
+          autocomplete="off"
+        />
+        <kbd class="kbd-hint" id="searchShortcutHint" title="按 / 快速搜尋">/</kbd>
+        <button type="button" class="search-clear hidden" id="searchClearBtn" aria-label="清除搜尋">✕</button>
+      </div>
+
+      <div class="tag-filters" id="tagFilters" role="tablist" aria-label="英雄類別與潛力篩選">
+        <!-- Rendered by app.js -->
+      </div>
+
+      <div class="sidebar-meta">
+        <span id="champCountLabel">載入中...</span>
+        <button type="button" class="sort-btn" id="sortModeBtn" title="切換依名稱或依最低互刷加速門檻排序">
+          排序：名稱 ▾
+        </button>
+      </div>
+
+      <div class="champion-grid" id="championGrid" role="listbox" aria-label="英雄清單">
+        <!-- Rendered by app.js -->
+      </div>
+    </aside>
+
+    <!-- Right Main Content: Champion Skills & Mutual-Reset Analyzer -->
+    <section class="workspace" id="workspace">
+      <!-- Bench Compare Tray (visible when user adds champions to compare) -->
+      <section class="panel compare-panel hidden" id="comparePanel" aria-label="選角備選區對比">
+        <!-- Rendered by app.js -->
+      </section>
+
+      <!-- Champion Header -->
+      <div class="champ-header" id="champHeader">
+        <!-- Rendered by app.js -->
+      </div>
+
+      <!-- Champion-Specific Archmage Pro Tip -->
+      <div class="pro-tip-banner hidden" id="proTipBanner">
+        <!-- Rendered by app.js -->
+      </div>
+
+      <!-- Clickable 4-Skill Selector -->
+      <section class="panel skills-panel" aria-label="技能選擇與基礎冷卻">
+        <div class="panel-header">
+          <div>
+            <h2>點選兩個要互刷的技能</h2>
+            <p class="panel-hint" id="skillSelectHint">直接點擊下方任意兩招（含 Q / W / E / R），系統將即時計算最佳點法與最低技能加速</p>
+          </div>
+          <div class="selected-pair-indicator" id="selectedPairIndicator"></div>
+        </div>
+        <div class="skills-grid" id="skillsGrid">
+          <!-- Rendered by app.js -->
+        </div>
+      </section>
+
+      <!-- All Pairs Quick Overview -->
+      <section class="panel compact-panel pairs-overview-panel" aria-label="所有技能組合最低門檻總覽">
+        <div class="panel-header">
+          <h3>全部技能組合門檻一覽（點擊快速切換）</h3>
+          <span class="legend-inline">
+            <i class="dot easy"></i>≤160
+            <i class="dot optimal"></i>≤250
+            <i class="dot medium"></i>≤360
+            <i class="dot hard"></i>&gt;360
+          </span>
+        </div>
+        <div class="pairs-strip" id="pairsStrip">
+          <!-- Rendered by app.js -->
+        </div>
+      </section>
+
+      <!-- Live Haste Checker, Progress Bar, Build Planner & Advanced Options -->
+      <section class="panel controls-panel" aria-label="目前技能加速、配裝與進階參數">
+        <div class="haste-bar">
+          <div class="haste-input-group">
+            <label for="currentHasteInput">我目前的技能加速（Ability Haste）</label>
+            <div class="haste-controls-row">
+              <input type="range" id="currentHasteSlider" min="0" max="500" step="1" value="0" />
+              <input type="number" id="currentHasteInput" min="0" max="1500" step="1" value="0" />
+              <div class="quick-haste-btns">
+                <button type="button" class="chip-btn" data-haste="150">150</button>
+                <button type="button" class="chip-btn" data-haste="234">234</button>
+                <button type="button" class="chip-btn" data-haste="300">300</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="drawer-toggles">
+            <button type="button" class="btn-ghost accent-ghost" id="toggleBuilderBtn" aria-expanded="false">
+              🧰 湊裝 / 卡片計算器 <span class="chevron">▾</span>
+            </button>
+            <button type="button" class="btn-ghost" id="toggleAdvancedBtn" aria-expanded="false">
+              ⚙ 單招加速 / Δt <span class="chevron">▾</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Live Haste Progress Bar & Smart Gap Suggestion -->
+        <div class="haste-progress-wrap" id="hasteProgressWrap">
+          <!-- Rendered by app.js -->
+        </div>
+
+        <!-- ARAM Build & Augment Haste Planner Drawer -->
+        <div class="builder-drawer hidden" id="builderDrawer">
+          <!-- Rendered by app.js -->
+        </div>
+
+        <!-- Advanced Drawer -->
+        <div class="advanced-drawer hidden" id="advancedDrawer">
+          <div class="adv-group">
+            <div class="adv-title">單招額外技能加速（例：麵包與奶油 +200 Q / 麵包與果醬 +200 W / 麵包與起司 +200 E）</div>
+            <div class="extra-haste-grid">
+              <div class="extra-haste-item">
+                <label for="extraHasteQ">Q 額外加速</label>
+                <div class="extra-input-pair">
+                  <input type="number" id="extraHasteQ" min="0" max="1000" step="10" value="0" />
+                  <button type="button" class="mini-toggle" data-extra-key="Q" data-extra-val="200">+200</button>
+                </div>
+              </div>
+              <div class="extra-haste-item">
+                <label for="extraHasteW">W 額外加速</label>
+                <div class="extra-input-pair">
+                  <input type="number" id="extraHasteW" min="0" max="1000" step="10" value="0" />
+                  <button type="button" class="mini-toggle" data-extra-key="W" data-extra-val="200">+200</button>
+                </div>
+              </div>
+              <div class="extra-haste-item">
+                <label for="extraHasteE">E 額外加速</label>
+                <div class="extra-input-pair">
+                  <input type="number" id="extraHasteE" min="0" max="1000" step="10" value="0" />
+                  <button type="button" class="mini-toggle" data-extra-key="E" data-extra-val="200">+200</button>
+                </div>
+              </div>
+              <div class="extra-haste-item">
+                <label for="extraHasteR">R 額外加速</label>
+                <div class="extra-input-pair">
+                  <input type="number" id="extraHasteR" min="0" max="1000" step="10" value="0" />
+                  <button type="button" class="mini-toggle" data-extra-key="R" data-extra-val="100">+100</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="adv-group">
+            <div class="adv-title">施法間隔容許值 Δt（模擬施法前搖／按鍵間隔，0 秒為嚴格零冷卻瞬間刷新）</div>
+            <div class="delay-row">
+              <input type="number" id="castDelayInput" min="0" max="3" step="0.05" value="0" />
+              <span class="unit-label">秒</span>
+              <button type="button" class="chip-btn" data-delay="0">0s (嚴格)</button>
+              <button type="button" class="chip-btn" data-delay="0.25">0.25s (實戰)</button>
+              <button type="button" class="chip-btn" data-delay="0.5">0.5s (寬鬆)</button>
+              <button type="button" class="btn-link" id="resetAdvancedBtn">重設進階參數</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Selected Pair Recommendation + Matrix + Interactive Cast Visualizer -->
+      <section class="panel analysis-panel" id="analysisPanel" aria-label="互刷點法與矩陣分析">
+        <!-- Rendered by app.js -->
+      </section>
+    </section>
+  </main>
+
+  <!-- Update Checker Modal -->
+  <div class="modal-backdrop hidden" id="updateModal" role="dialog" aria-modal="true" aria-labelledby="updateModalTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="updateModalTitle">🔍 檢查更新</h2>
+        <button type="button" class="modal-close" id="closeUpdateModalBtn" aria-label="關閉視窗">✕</button>
+      </div>
+      <div class="modal-body" id="updateModalBody">
+        <!-- Rendered by app.js -->
+      </div>
+    </div>
+  </div>
+
+  <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- Scripts (works seamlessly on file:// and http://localhost) -->
+  <script src="js/config.js?v=2.1"></script>
+  <script src="data/champions.js?v=2.1"></script>
+  <script src="data/aliases.js?v=2.1"></script>
+  <script src="data/presets.js?v=2.1"></script>
+  <script src="js/calculator.js?v=2.1"></script>
+  <script src="js/app.js?v=2.1"></script>
+</body>
+</html>
