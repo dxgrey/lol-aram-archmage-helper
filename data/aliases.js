@@ -49,7 +49,7 @@ window.CHAMPION_ALIASES = {
   Kaisa: ["凱莎", "虛空之女"],
   Kalista: ["克黎思妲", "滑板鞋"],
   Karma: ["卡瑪", "扇子媽"],
-  Karthus: ["死歌", "卡爾瑟斯"],
+  Karthus: ["死歌", "死哥", "卡爾瑟斯"],
   Kassadin: ["卡薩丁", "虛空行者"],
   Katarina: ["卡特", "卡特蓮娜"],
   Kayle: ["凱爾", "天使"],

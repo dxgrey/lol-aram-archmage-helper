@@ -66,8 +66,11 @@
     refundRatio: 0.3,
     currentHaste: 0,
     extraHasteByKey: { Q: 0, W: 0, E: 0, R: 0 },
-    castDelay: 0,
+    castDelay: 0.25,
     loopMode: "BOTH",
+    // Target Skill Focus (null | "Q" | "W" | "E" | "R")
+    focusSkillKey: null,
+    focusSkillRank: null,
     // Build Planner selections
     selectedAugmentIds: new Set(),
     selectedItemIds: new Set(),
@@ -116,6 +119,7 @@
     skillSelectHint: document.getElementById("skillSelectHint"),
     selectedPairIndicator: document.getElementById("selectedPairIndicator"),
     skillsGrid: document.getElementById("skillsGrid"),
+    targetFocusPanel: document.getElementById("targetFocusPanel"),
     pairsStrip: document.getElementById("pairsStrip"),
     currentHasteSlider: document.getElementById("currentHasteSlider"),
     currentHasteInput: document.getElementById("currentHasteInput"),
@@ -287,9 +291,25 @@
     stopRoller();
     state.selectedChampId = champ.id;
     state.loopMode = "BOTH";
+    state.focusSkillKey = null;
+    state.focusSkillRank = null;
     autoSelectBestPairForChampion(champ);
     renderModeControls();
     renderChampionGrid();
+    renderWorkspace();
+  }
+
+  function toggleFocusSkill(spellKey) {
+    const champ = getSelectedChampion();
+    if (!champ) return;
+    if (state.focusSkillKey === spellKey) {
+      state.focusSkillKey = null;
+      state.focusSkillRank = null;
+    } else {
+      state.focusSkillKey = spellKey;
+      const sp = champ.spells.find((s) => s.key === spellKey);
+      state.focusSkillRank = sp ? sp.cooldown.length || 1 : 1;
+    }
     renderWorkspace();
   }
 
@@ -898,6 +918,7 @@
           `;
         }
 
+        const isFocused = state.focusSkillKey === spell.key;
         return `
           <div class="skill-card ${slotClass}" data-spell-key="${spell.key}" role="button" tabindex="0">
             ${slotBadge}
@@ -918,10 +939,21 @@
             </div>
             ${chargeMetaHtml}
             <div class="skill-cds">${cdPills}</div>
+            <button
+              type="button"
+              class="skill-focus-btn ${isFocused ? "active" : ""}"
+              data-focus-key="${spell.key}"
+              title="展開分析：所有能讓 ${spell.key} 無限施放或極速刷新的達成手段"
+            >
+              ${isFocused ? `🎯 正在分析專刷 ${spell.key}` : `🎯 重點刷 ${spell.key}`}
+            </button>
           </div>
         `;
       })
       .join("");
+
+    // 3.5 Target Skill Focus Panel
+    renderTargetFocusPanel(champ);
 
     // 4. All Pairs Quick Overview Strip
     const selectedSet = new Set(state.selectedSpellKeys);
@@ -959,6 +991,163 @@
 
     // 5. Detailed Analysis Panel
     renderAnalysisPanel(activeAnalysis);
+  }
+
+  function renderTargetFocusPanel(champ) {
+    if (!state.focusSkillKey) {
+      els.targetFocusPanel.classList.add("hidden");
+      els.targetFocusPanel.innerHTML = "";
+      return;
+    }
+
+    els.targetFocusPanel.classList.remove("hidden");
+    const opts = getCalcOptions();
+    const res = window.ArchmageCalc.analyzeTargetSkillFocus(
+      champ,
+      state.focusSkillKey,
+      state.focusSkillRank,
+      opts
+    );
+
+    if (!res.valid) {
+      els.targetFocusPanel.innerHTML = `
+        <div class="panel-header">
+          <h3>🎯 重點刷新分析：${escapeHtml(state.focusSkillKey)}</h3>
+          <button type="button" class="btn-link" id="closeFocusBtn">收合</button>
+        </div>
+        <div class="warning-box">
+          <span>⚠️</span>
+          <div>${escapeHtml(res.reason || "無法分析此技能")}</div>
+        </div>
+      `;
+      return;
+    }
+
+    const tSpell = res.targetSpell;
+    const rankBtns = tSpell.cooldown
+      .map((cd, i) => {
+        const r = i + 1;
+        return `<button type="button" class="seg-btn ${
+          r === res.targetRank ? "active" : ""
+        }" data-focus-rank="${r}">Lv.${r} (${formatSec(cd)})</button>`;
+      })
+      .join("");
+
+    // Summary banner for fastest strategy at current AH
+    const fastest = res.fastestStrategy;
+    const summaryHtml = fastest
+      ? `
+        <div class="focus-summary-banner">
+          <div>
+            <div class="rec-kicker">目前技能加速（${state.currentHaste}）下，最快刷好 ${tSpell.key} 的手段</div>
+            <div class="rec-main-title" style="font-size:17px">${escapeHtml(fastest.label)}</div>
+            <div class="focus-cd-compare num">
+              <span class="cd-old">原實際 CD ${formatSec(res.originalTargetCd)}</span>
+              <span>→</span>
+              <span class="cd-new">${formatSec(fastest.effectiveCd)}</span>
+              <span class="cd-saved-pill">縮短 ${fastest.savedPct}%（省下 ${formatSec(fastest.savedSec)}）</span>
+            </div>
+          </div>
+          <div class="rec-metric-box" style="min-width:130px">
+            <div class="rec-metric-label">加速倍率</div>
+            <div class="rec-metric-value num" style="color:var(--cyan);font-size:24px">
+              ${fastest.effectiveCd > 0.05 ? `${(res.originalTargetCd / fastest.effectiveCd).toFixed(1)}×` : "瞬間!"}
+            </div>
+            <div class="rec-metric-status status-ok">${fastest.badge}</div>
+          </div>
+        </div>
+      `
+      : "";
+
+    // Column 1: Direct 2-skill mutual-reset pairs containing targetKey
+    const pairsHtml =
+      res.mutualPairs.length > 0
+        ? res.mutualPairs
+            .map((p) => {
+              const other = p.spellA.key === tSpell.key ? p.spellB : p.spellA;
+              const tierCls = `tier-${p.best.tier}`;
+              return `
+                <button
+                  type="button"
+                  class="focus-pair-row"
+                  data-focus-jump-a="${p.spellA.key}"
+                  data-focus-jump-b="${p.spellB.key}"
+                >
+                  <div>
+                    <strong>${p.spellA.key} ⇄ ${p.spellB.key}</strong>（搭 ${escapeHtml(other.nameTw)}）
+                    <div class="funnel-meta num">最佳點法：${p.spellA.key} Lv.${p.best.rankA} (${formatSec(p.best.cdA)}) + ${p.spellB.key} Lv.${p.best.rankB} (${formatSec(p.best.cdB)})</div>
+                  </div>
+                  <span class="pair-chip-haste num ${tierCls}">${p.best.minHaste} 加速</span>
+                </button>
+              `;
+            })
+            .join("")
+        : `<div class="funnel-meta">此技能沒有可用的兩招互刷組合（其他技能皆為 0 秒冷卻）。</div>`;
+
+    // Column 2: Funnel strategies (Single 100% deterministic + Multi cascade)
+    const funnelsHtml =
+      res.funnelStrategies.length > 0
+        ? res.funnelStrategies
+            .map((st, idx) => {
+              const isFastest = idx === 0;
+              const barPct =
+                res.originalTargetCd > 0
+                  ? Math.max(4, Math.min(100, Math.round((st.effectiveCd / res.originalTargetCd) * 100)))
+                  : 0;
+              let detailTxt = "";
+              if (st.type === "SINGLE") {
+                detailTxt = `建議點法：${st.feederKey} Lv.${st.feederRank}（基礎 ${formatSec(st.feederBaseCd)}，每發 100% 返還 -${formatSec(st.refundPerCast)}）· 共需按 ${st.casts} 次`;
+              } else {
+                const rankSummary = st.feeders.map((f) => `${f.key}${f.rank}`).join("+");
+                detailTxt = `參考點法 ${rankSummary} · 運氣區間 P10~P90：${formatSec(st.p10)} ~ ${formatSec(st.p90)} · 平均按 ${st.avgCasts} 招`;
+              }
+              return `
+                <div class="focus-funnel-card ${isFastest ? "is-fastest" : ""}">
+                  <div class="funnel-top">
+                    <div>
+                      <span class="funnel-label">${isFastest ? "👑 " : ""}${escapeHtml(st.label)}</span>
+                      <span class="funnel-badge ${st.type === "SINGLE" ? "single" : "multi"}">${st.badge}</span>
+                    </div>
+                    <strong class="num" style="color:var(--tier-optimal)">
+                      ${formatSec(st.effectiveCd)} <small style="color:var(--text-muted)">(-${st.savedPct}%)</small>
+                    </strong>
+                  </div>
+                  <div class="funnel-meta num">${detailTxt}</div>
+                  <div class="funnel-bar-track" title="刷後實際 CD 佔原 CD 的 ${barPct}%">
+                    <div class="funnel-bar-fill" style="width:${barPct}%"></div>
+                  </div>
+                </div>
+              `;
+            })
+            .join("")
+        : `<div class="funnel-meta">無其他具冷卻秒數的技能可灌注此技能。</div>`;
+
+    els.targetFocusPanel.innerHTML = `
+      <div class="panel-header">
+        <div>
+          <h3>🎯 重點刷新分析：${tSpell.key}（${escapeHtml(tSpell.nameTw)}）</h3>
+          <p class="panel-hint">已整合兩招無限互刷門檻與「目前加速 ${state.currentHaste}」下的單招／多招狂洗冷卻實戰模擬</p>
+        </div>
+        <div class="focus-head-right">
+          <div class="segmented" id="focusRankSeg">${rankBtns}</div>
+          <button type="button" class="btn-link" id="closeFocusBtn">收合 ✕</button>
+        </div>
+      </div>
+      ${summaryHtml}
+      <div class="focus-sections">
+        <div>
+          <h4 class="focus-col-title">🔁 手段 ①：直接兩招無限互刷（點擊切入矩陣）</h4>
+          <div class="focus-pair-list">${pairsHtml}</div>
+        </div>
+        <div>
+          <h4 class="focus-col-title">⚡ 手段 ② & ③：單招 100% 精準灌 / 多招全開連發（目前 ${state.currentHaste} 加速）</h4>
+          <div class="focus-funnel-list">${funnelsHtml}</div>
+        </div>
+      </div>
+      <div class="pool-footnote">
+        ℹ️ 大法師卡池說明：全職業與無魔力英雄原則上皆可抽到（實際為冷卻返還，非魔力消耗），但 Riot 會依版本對極少數特殊英雄調整權重或暫時移出。
+      </div>
+    `;
   }
 
   function renderAnalysisPanel(analysis) {
@@ -1675,11 +1864,38 @@
       }
     });
 
-    // Clickable 4-skill selector
+    // Clickable 4-skill selector & Focus Target Skill button
     els.skillsGrid.addEventListener("click", (e) => {
+      const focusBtn = e.target.closest("[data-focus-key]");
+      if (focusBtn) {
+        e.stopPropagation();
+        toggleFocusSkill(focusBtn.dataset.focusKey);
+        return;
+      }
       const card = e.target.closest(".skill-card");
       if (!card) return;
       toggleSpellSelection(card.dataset.spellKey);
+    });
+
+    // Target Focus Panel interactions
+    els.targetFocusPanel.addEventListener("click", (e) => {
+      if (e.target.closest("#closeFocusBtn")) {
+        state.focusSkillKey = null;
+        state.focusSkillRank = null;
+        renderWorkspace();
+        return;
+      }
+      const rankBtn = e.target.closest("[data-focus-rank]");
+      if (rankBtn) {
+        state.focusSkillRank = parseInt(rankBtn.dataset.focusRank, 10);
+        renderWorkspace();
+        return;
+      }
+      const jumpBtn = e.target.closest("[data-focus-jump-a]");
+      if (jumpBtn) {
+        selectPairKeys(jumpBtn.dataset.focusJumpA, jumpBtn.dataset.focusJumpB);
+        els.analysisPanel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
     });
 
     els.skillsGrid.addEventListener("keydown", (e) => {
@@ -1842,13 +2058,14 @@
         const btn = document.querySelector(`.mini-toggle[data-extra-key="${key}"]`);
         if (btn) btn.classList.remove("active");
       });
-      state.castDelay = 0;
-      els.castDelayInput.value = 0;
+      state.castDelay = 0.25;
+      els.castDelayInput.value = 0.25;
       recomputeAllSummaries();
+      renderModeControls();
       renderTagFilters();
       renderChampionGrid();
       renderWorkspace();
-      showToast("已重設進階參數");
+      showToast("已重設進階參數（恢復單招前搖 0.25s）");
     });
 
     // Analysis panel interactions: Matrix cell click + Quick One-Way + Interactive Cast Roller

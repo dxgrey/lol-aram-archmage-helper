@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LOL 隨機單中大混戰 · 大法師技能互刷計算器 v2</title>
-  <link rel="stylesheet" href="css/styles.css?v=2.2" />
+  <link rel="stylesheet" href="css/styles.css?v=2.3" />
 </head>
 <body>
   <!-- Top Bar -->
@@ -106,14 +106,19 @@
       <section class="panel skills-panel" aria-label="技能選擇與基礎冷卻">
         <div class="panel-header">
           <div>
-            <h2>點選兩個要互刷的技能</h2>
-            <p class="panel-hint" id="skillSelectHint">直接點擊下方任意兩招（含 Q / W / E / R），系統將即時計算最佳點法與最低技能加速</p>
+            <h2>點選兩個要互刷的技能 <span class="header-sub-tag">或點卡片「🎯 重點刷此招」分析單招極速刷新</span></h2>
+            <p class="panel-hint" id="skillSelectHint">點技能卡片可選任意兩招互刷；點擊卡片底部「🎯 重點刷此招」可列出該招所有刷冷卻手段（兩招互刷 / 單招精準灌 / 多招齊放）</p>
           </div>
           <div class="selected-pair-indicator" id="selectedPairIndicator"></div>
         </div>
         <div class="skills-grid" id="skillsGrid">
           <!-- Rendered by app.js -->
         </div>
+      </section>
+
+      <!-- Target Skill Focus Panel (expanded when user clicks 🎯 重點刷此招 on any skill card) -->
+      <section class="panel target-focus-panel hidden" id="targetFocusPanel" aria-label="重點刷新技能達成手段分析">
+        <!-- Rendered by app.js -->
       </section>
 
       <!-- All Pairs Quick Overview -->
@@ -163,8 +168,8 @@
           <div class="mode-group" title="LOL 技能普遍有 0.25s 施法前搖，兩招交替自然流逝約 0.5s；選擇「實戰手感」可貼近遊戲內實際所需技能加速">
             <span class="control-label">施法時間基準</span>
             <div class="segmented" id="castModePresets">
-              <button type="button" class="seg-btn active" data-delay="0">嚴格理論 (0s)</button>
-              <button type="button" class="seg-btn" data-delay="0.25">單招前搖 (0.25s)</button>
+              <button type="button" class="seg-btn" data-delay="0">嚴格理論 (0s)</button>
+              <button type="button" class="seg-btn active" data-delay="0.25">單招前搖 (0.25s)</button>
               <button type="button" class="seg-btn" data-delay="0.5">實戰手感 (0.5s)</button>
             </div>
           </div>
@@ -228,7 +233,7 @@
           <div class="adv-group">
             <div class="adv-title">施法間隔容許值 Δt（模擬施法前搖／按鍵間隔，0 秒為嚴格零冷卻瞬間刷新）</div>
             <div class="delay-row">
-              <input type="number" id="castDelayInput" min="0" max="3" step="0.05" value="0" />
+              <input type="number" id="castDelayInput" min="0" max="3" step="0.05" value="0.25" />
               <span class="unit-label">秒</span>
               <button type="button" class="chip-btn" data-delay="0">0s (嚴格)</button>
               <button type="button" class="chip-btn" data-delay="0.25">0.25s (實戰)</button>
@@ -262,11 +267,11 @@
   <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
 
   <!-- Scripts (works seamlessly on file:// and http://localhost) -->
-  <script src="js/config.js?v=2.2"></script>
-  <script src="data/champions.js?v=2.2"></script>
-  <script src="data/aliases.js?v=2.2"></script>
-  <script src="data/presets.js?v=2.2"></script>
-  <script src="js/calculator.js?v=2.2"></script>
-  <script src="js/app.js?v=2.2"></script>
+  <script src="js/config.js?v=2.3"></script>
+  <script src="data/champions.js?v=2.3"></script>
+  <script src="data/aliases.js?v=2.3"></script>
+  <script src="data/presets.js?v=2.3"></script>
+  <script src="js/calculator.js?v=2.3"></script>
+  <script src="js/app.js?v=2.3"></script>
 </body>
 </html>

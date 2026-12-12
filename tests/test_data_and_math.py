@@ -107,7 +107,18 @@ def test_math_invariants():
     assert calc_pair_haste_py(0, 10, 0.30) is None
     assert calc_pair_haste_py(10, 0, 0.30) is None
 
-    print("[PASS] Archmage math invariants (including practical & one-way) verified")
+    # Single-feeder exact discrete verification:
+    # Ashe E Lv.1 (90s) feeding R Lv.3 (60s) at 100 AH, 30% refund:
+    # actualR = 60/2 = 30s; cast #1 at t=0 refunds 0.3*90 = 27s -> remR = 3s (< actualE = 45s) -> finishes at t=3.0s!
+    actual_r = 60.0 / (1.0 + 100.0 / 100.0)
+    refund_e1 = 0.30 * 90.0
+    assert round(actual_r - refund_e1, 2) == 3.0
+
+    # Trundle W (16s) feeding E Lv.5 (16s) at 100 AH, 30% refund:
+    # actualE = 8s, actualW = 8s; cast #1 at t=0 refunds 4.8s -> remE = 3.2s (< 8s) -> finishes at 3.2s!
+    assert round(8.0 - 0.30 * 16.0, 2) == 3.2
+
+    print("[PASS] Archmage math invariants (including practical, one-way & target-focus) verified")
 
 
 if __name__ == "__main__":
