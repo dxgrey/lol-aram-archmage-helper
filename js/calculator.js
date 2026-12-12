@@ -38,6 +38,7 @@
     const extraHasteB = Number(options.extraHasteB) || 0;
     const castDelay = Math.max(0, Number(options.castDelay) || 0);
     const currentHaste = Math.max(0, Number(options.currentHaste) || 0);
+    const loopMode = options.loopMode || "BOTH"; // "BOTH" | "A_RESETS_B" | "B_RESETS_A"
 
     if (!(cdA > 0) || !(cdB > 0) || !(refundRatio > 0)) {
       return {
@@ -45,6 +46,7 @@
         reason: "其中一個技能基礎冷卻為 0 秒，無法參與大法師冷卻返還互刷",
         cdA,
         cdB,
+        loopMode,
         minHaste: null,
         exactMinHaste: null,
         tier: "invalid",
@@ -60,26 +62,42 @@
     const reqForA = 100 * (cdA / denomA - 1) - extraHasteA;
     const reqForB = 100 * (cdB / denomB - 1) - extraHasteB;
 
-    const exactMinHaste = Math.max(0, reqForA, reqForB);
-    const minHaste = Math.ceil(exactMinHaste - EPS);
-
-    let bottleneck = "BOTH";
-    if (Math.abs(reqForA - reqForB) > 0.05) {
-      bottleneck = reqForA > reqForB ? "A" : "B";
+    let exactMinHaste;
+    let bottleneck;
+    if (loopMode === "A_RESETS_B") {
+      exactMinHaste = Math.max(0, reqForB);
+      bottleneck = "B";
+    } else if (loopMode === "B_RESETS_A") {
+      exactMinHaste = Math.max(0, reqForA);
+      bottleneck = "A";
+    } else {
+      exactMinHaste = Math.max(0, reqForA, reqForB);
+      bottleneck = "BOTH";
+      if (Math.abs(reqForA - reqForB) > 0.05) {
+        bottleneck = reqForA > reqForB ? "A" : "B";
+      }
     }
+
+    const minHaste = Math.ceil(exactMinHaste - EPS);
 
     const actualCdA = cdA / (1 + (currentHaste + extraHasteA) / 100);
     const actualCdB = cdB / (1 + (currentHaste + extraHasteB) / 100);
 
     const remainA = Math.max(0, actualCdA - refundToA - castDelay);
     const remainB = Math.max(0, actualCdB - refundToB - castDelay);
-    const canLoop = remainA <= 1e-4 && remainB <= 1e-4;
+    const canLoop =
+      loopMode === "A_RESETS_B"
+        ? remainB <= 1e-4
+        : loopMode === "B_RESETS_A"
+        ? remainA <= 1e-4
+        : remainA <= 1e-4 && remainB <= 1e-4;
     const hasteGap = Math.max(0, minHaste - currentHaste);
 
     return {
       valid: true,
       cdA,
       cdB,
+      loopMode,
       refundRatio,
       refundToA: round2(refundToA),
       refundToB: round2(refundToB),
@@ -110,6 +128,7 @@
       extraHasteB: Number(extraByKey[spellB.key]) || 0,
       castDelay: Math.max(0, Number(options.castDelay) || 0),
       currentHaste: Math.max(0, Number(options.currentHaste) || 0),
+      loopMode: options.loopMode || "BOTH",
     };
 
     const cdsA = Array.isArray(spellA.cooldown) ? spellA.cooldown : [];

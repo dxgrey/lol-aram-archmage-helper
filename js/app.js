@@ -67,6 +67,7 @@
     currentHaste: 0,
     extraHasteByKey: { Q: 0, W: 0, E: 0, R: 0 },
     castDelay: 0,
+    loopMode: "BOTH",
     // Build Planner selections
     selectedAugmentIds: new Set(),
     selectedItemIds: new Set(),
@@ -118,6 +119,10 @@
     pairsStrip: document.getElementById("pairsStrip"),
     currentHasteSlider: document.getElementById("currentHasteSlider"),
     currentHasteInput: document.getElementById("currentHasteInput"),
+    castModePresets: document.getElementById("castModePresets"),
+    loopModePresets: document.getElementById("loopModePresets"),
+    loopModeABtn: document.getElementById("loopModeABtn"),
+    loopModeBBtn: document.getElementById("loopModeBBtn"),
     hasteProgressWrap: document.getElementById("hasteProgressWrap"),
     toggleBuilderBtn: document.getElementById("toggleBuilderBtn"),
     builderDrawer: document.getElementById("builderDrawer"),
@@ -219,6 +224,7 @@
       currentHaste: state.currentHaste,
       extraHasteByKey: { ...state.extraHasteByKey },
       castDelay: state.castDelay,
+      loopMode: state.loopMode,
     };
   }
 
@@ -280,7 +286,9 @@
     if (!champ) return;
     stopRoller();
     state.selectedChampId = champ.id;
+    state.loopMode = "BOTH";
     autoSelectBestPairForChampion(champ);
+    renderModeControls();
     renderChampionGrid();
     renderWorkspace();
   }
@@ -497,6 +505,24 @@
   }
 
   /* ==================== Rendering ==================== */
+
+  function renderModeControls() {
+    if (els.castModePresets) {
+      els.castModePresets.querySelectorAll(".seg-btn").forEach((btn) => {
+        const d = parseFloat(btn.dataset.delay);
+        btn.classList.toggle("active", Math.abs(d - state.castDelay) < 0.001);
+      });
+    }
+    if (els.loopModePresets) {
+      els.loopModePresets.querySelectorAll(".seg-btn").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.loopMode === state.loopMode);
+      });
+    }
+    const kA = state.selectedSpellKeys[0] || "A";
+    const kB = state.selectedSpellKeys[1] || "B";
+    if (els.loopModeABtn) els.loopModeABtn.textContent = `單向 ${kA}→${kB}`;
+    if (els.loopModeBBtn) els.loopModeBBtn.textContent = `單向 ${kB}→${kA}`;
+  }
 
   function renderRefundControls() {
     const pct = Math.round(state.refundRatio * 100);
@@ -817,8 +843,11 @@
     }
 
     // 2. Selected Pair Indicator
+    renderModeControls();
+    const arrowSym =
+      state.loopMode === "A_RESETS_B" ? "→" : state.loopMode === "B_RESETS_A" ? "←" : "⇄";
     if (state.selectedSpellKeys.length === 2) {
-      els.selectedPairIndicator.textContent = `互刷組合：${state.selectedSpellKeys[0]} ⇄ ${state.selectedSpellKeys[1]}`;
+      els.selectedPairIndicator.textContent = `互刷組合：${state.selectedSpellKeys[0]} ${arrowSym} ${state.selectedSpellKeys[1]}`;
     } else if (state.selectedSpellKeys.length === 1) {
       els.selectedPairIndicator.textContent = `已選 ${state.selectedSpellKeys[0]}，請再點選第 2 招`;
     } else {
@@ -1063,6 +1092,7 @@
       extraHasteB: state.extraHasteByKey[spellB.key] || 0,
       castDelay: state.castDelay,
       currentHaste: simHasteVal,
+      loopMode: state.loopMode,
     });
     const sim = simResult.simulation;
 
@@ -1079,18 +1109,61 @@
         ? `瓶頸在 <strong>${spellB.key}</strong>（需 ${inspected.reqForB} 加速，${spellA.key} 只需 ${inspected.reqForA}）`
         : `兩招冷卻完全平衡（皆需 ${inspected.minHaste} 加速）`;
 
+    // Side-by-side comparison: Practical (0.5s) vs Strict (0s)
+    const compareDelay = state.castDelay === 0 ? 0.5 : 0;
+    const compareAnalysis = window.ArchmageCalc.analyzeSkillPair(spellA, spellB, {
+      ...getCalcOptions(),
+      castDelay: compareDelay,
+    });
+    const compareMinHaste =
+      compareAnalysis && compareAnalysis.valid && compareAnalysis.best
+        ? compareAnalysis.best.minHaste
+        : null;
+    const comparePillHtml =
+      compareMinHaste !== null && compareMinHaste !== best.minHaste
+        ? `<div class="rec-compare-pill num">${
+            compareDelay > 0
+              ? `實戰手感 (0.5s) 僅需 ${compareMinHaste}`
+              : `嚴格理論 (0s) 需 ${compareMinHaste}`
+          }</div>`
+        : "";
+
+    const loopArrow =
+      state.loopMode === "A_RESETS_B" ? "→" : state.loopMode === "B_RESETS_A" ? "←" : "⇄";
+    const loopModeLabel =
+      state.loopMode === "A_RESETS_B"
+        ? `單向 ${spellA.key} 刷 ${spellB.key}`
+        : state.loopMode === "B_RESETS_A"
+        ? `單向 ${spellB.key} 刷 ${spellA.key}`
+        : "雙向互刷";
+
+    // Zilean Q+W one-way quick switch helper
+    let zileanHintHtml = "";
+    if (
+      state.selectedChampId === "Zilean" &&
+      state.loopMode === "BOTH" &&
+      ((spellA.key === "Q" && spellB.key === "W") ||
+        (spellA.key === "W" && spellB.key === "Q"))
+    ) {
+      const targetMode = spellA.key === "Q" ? "A_RESETS_B" : "B_RESETS_A";
+      zileanHintHtml = `<button type="button" class="oneway-hint-btn" data-quick-loop="${targetMode}">⚡ 極靈 W 自減 Q 10s，點此切「單向 Q→W」看真實門檻</button>`;
+    }
+
     els.analysisPanel.innerHTML = `
       <div class="rec-banner">
         <div>
-          <div class="rec-kicker">大法師最佳互刷點法建議（返還 ${Math.round(state.refundRatio * 100)}%）</div>
+          <div class="rec-kicker">大法師最佳點法建議（${loopModeLabel} · 返還 ${Math.round(state.refundRatio * 100)}%${
+      state.castDelay > 0 ? ` · 含施法時間 ${state.castDelay}s` : " · 嚴格 0s"
+    }）</div>
           <div class="rec-main-title">
             <span class="hl-a">${spellA.key} 點到 Lv.${best.rankA}</span>（${formatSec(best.cdA)}）
-            ⇄
+            ${loopArrow}
             <span class="hl-b">${spellB.key} 點到 Lv.${best.rankB}</span>（${formatSec(best.cdB)}）
           </div>
           <div class="rec-detail">
-            ${escapeHtml(spellA.nameTw)} ⇄ ${escapeHtml(spellB.nameTw)}
+            ${escapeHtml(spellA.nameTw)} ${loopArrow} ${escapeHtml(spellB.nameTw)}
             ${altList ? ` · 同門檻替代點法：<span class="num">${altList}</span>` : ""}
+            ${zileanHintHtml}
           </div>
         </div>
         <div class="rec-metric-box">
@@ -1105,6 +1178,7 @@
                 : `目前 ${currentH} 加速（還差 ${bestGap}）`
             }
           </div>
+          ${comparePillHtml}
         </div>
       </div>
 
@@ -1728,19 +1802,36 @@
       }
     });
 
-    // Cast delay
+    // Cast delay & main-bar Cast Time Mode presets
     const updateDelay = (val) => {
       const n = Math.max(0, Math.min(3, parseFloat(val) || 0));
       state.castDelay = n;
       els.castDelayInput.value = n;
       recomputeAllSummaries();
+      renderModeControls();
       renderTagFilters();
       renderChampionGrid();
+      renderComparePanel();
       renderWorkspace();
     };
     els.castDelayInput.addEventListener("input", () => updateDelay(els.castDelayInput.value));
     document.querySelectorAll(".delay-row .chip-btn").forEach((btn) => {
       btn.addEventListener("click", () => updateDelay(btn.dataset.delay));
+    });
+    els.castModePresets.addEventListener("click", (e) => {
+      const btn = e.target.closest(".seg-btn");
+      if (!btn) return;
+      updateDelay(btn.dataset.delay);
+    });
+
+    // One-way / Two-way loop mode presets
+    els.loopModePresets.addEventListener("click", (e) => {
+      const btn = e.target.closest(".seg-btn");
+      if (!btn) return;
+      state.loopMode = btn.dataset.loopMode;
+      state.inspectedRanks = null;
+      renderModeControls();
+      renderWorkspace();
     });
 
     els.resetAdvancedBtn.addEventListener("click", () => {
@@ -1760,8 +1851,17 @@
       showToast("已重設進階參數");
     });
 
-    // Analysis panel interactions: Matrix cell click + Interactive Cast Roller buttons
+    // Analysis panel interactions: Matrix cell click + Quick One-Way + Interactive Cast Roller
     els.analysisPanel.addEventListener("click", (e) => {
+      const quickLoop = e.target.closest("[data-quick-loop]");
+      if (quickLoop) {
+        state.loopMode = quickLoop.dataset.quickLoop;
+        state.inspectedRanks = null;
+        renderModeControls();
+        renderWorkspace();
+        showToast("已切換為單向刷新模式（極靈 W 自減 Q 冷卻）");
+        return;
+      }
       const rollerAuto = e.target.closest("#rollerAutoBtn");
       if (rollerAuto) {
         roller.running = !roller.running;

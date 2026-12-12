@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LOL 隨機單中大混戰 · 大法師技能互刷計算器 v2</title>
-  <link rel="stylesheet" href="css/styles.css?v=2.1" />
+  <link rel="stylesheet" href="css/styles.css?v=2.2" />
 </head>
 <body>
   <!-- Top Bar -->
@@ -158,6 +158,27 @@
           </div>
         </div>
 
+        <!-- Quick Mode Strip: Cast Time Mode + One-Way/Two-Way Loop Mode -->
+        <div class="mode-strip">
+          <div class="mode-group" title="LOL 技能普遍有 0.25s 施法前搖，兩招交替自然流逝約 0.5s；選擇「實戰手感」可貼近遊戲內實際所需技能加速">
+            <span class="control-label">施法時間基準</span>
+            <div class="segmented" id="castModePresets">
+              <button type="button" class="seg-btn active" data-delay="0">嚴格理論 (0s)</button>
+              <button type="button" class="seg-btn" data-delay="0.25">單招前搖 (0.25s)</button>
+              <button type="button" class="seg-btn" data-delay="0.5">實戰手感 (0.5s)</button>
+            </div>
+          </div>
+
+          <div class="mode-group" title="部分英雄其中一招自帶重置（如極靈 W 自減 Q 10 秒），可切換「單向刷新」只計算另一招所需門檻">
+            <span class="control-label">刷新模式</span>
+            <div class="segmented" id="loopModePresets">
+              <button type="button" class="seg-btn active" data-loop-mode="BOTH">雙向互刷</button>
+              <button type="button" class="seg-btn" data-loop-mode="A_RESETS_B" id="loopModeABtn">單向 A→B</button>
+              <button type="button" class="seg-btn" data-loop-mode="B_RESETS_A" id="loopModeBBtn">單向 B→A</button>
+            </div>
+          </div>
+        </div>
+
         <!-- Live Haste Progress Bar & Smart Gap Suggestion -->
         <div class="haste-progress-wrap" id="hasteProgressWrap">
           <!-- Rendered by app.js -->
@@ -241,11 +262,11 @@
   <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
 
   <!-- Scripts (works seamlessly on file:// and http://localhost) -->
-  <script src="js/config.js?v=2.1"></script>
-  <script src="data/champions.js?v=2.1"></script>
-  <script src="data/aliases.js?v=2.1"></script>
-  <script src="data/presets.js?v=2.1"></script>
-  <script src="js/calculator.js?v=2.1"></script>
-  <script src="js/app.js?v=2.1"></script>
+  <script src="js/config.js?v=2.2"></script>
+  <script src="data/champions.js?v=2.2"></script>
+  <script src="data/aliases.js?v=2.2"></script>
+  <script src="data/presets.js?v=2.2"></script>
+  <script src="js/calculator.js?v=2.2"></script>
+  <script src="js/app.js?v=2.2"></script>
 </body>
 </html>

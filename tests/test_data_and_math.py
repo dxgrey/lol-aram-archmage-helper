@@ -25,12 +25,17 @@ def load_champions_data():
     return json.loads(json_str)
 
 
-def calc_pair_haste_py(cd_a, cd_b, refund=0.30, extra_a=0, extra_b=0, dt=0.0):
+def calc_pair_haste_py(cd_a, cd_b, refund=0.30, extra_a=0, extra_b=0, dt=0.0, loop_mode="BOTH"):
     if cd_a <= 0 or cd_b <= 0 or refund <= 0:
         return None
     req_a = 100.0 * (cd_a / (refund * cd_b + dt) - 1.0) - extra_a
     req_b = 100.0 * (cd_b / (refund * cd_a + dt) - 1.0) - extra_b
-    exact = max(0.0, req_a, req_b)
+    if loop_mode == "A_RESETS_B":
+        exact = max(0.0, req_b)
+    elif loop_mode == "B_RESETS_A":
+        exact = max(0.0, req_a)
+    else:
+        exact = max(0.0, req_a, req_b)
     return math.ceil(exact - 1e-9)
 
 
@@ -91,11 +96,18 @@ def test_math_invariants():
     # Cast delay dt = 0.25s on 10s & 10s at 30%:
     # 100 * (10 / 3.25 - 1) = 207.69 => 208
     assert calc_pair_haste_py(10, 10, 0.30, dt=0.25) == 208
+    # Practical cast-time (dt = 0.5s) for 4s, 6s, 8s equal-CD skills at 30%
+    assert calc_pair_haste_py(4, 4, 0.30, dt=0.5) == 136
+    assert calc_pair_haste_py(6, 6, 0.30, dt=0.5) == 161
+    assert calc_pair_haste_py(8, 8, 0.30, dt=0.5) == 176
+    # One-way reset: Zilean Q Lv.1 (10s) -> W Lv.5 (6s)
+    assert calc_pair_haste_py(10, 6, 0.30, loop_mode="A_RESETS_B") == 100
+    assert calc_pair_haste_py(10, 6, 0.30, dt=0.25, loop_mode="A_RESETS_B") == 85
     # Zero CD returns None safely
     assert calc_pair_haste_py(0, 10, 0.30) is None
     assert calc_pair_haste_py(10, 0, 0.30) is None
 
-    print("[PASS] Archmage math invariants verified")
+    print("[PASS] Archmage math invariants (including practical & one-way) verified")
 
 
 if __name__ == "__main__":
